@@ -90,7 +90,7 @@ See [guide.md](src/agent_memory_store/guide.md) or access via MCP resource `agen
 Claude Code Session
         |
         v
-    MCP Protocol (stdio or HTTP/SSE)
+    MCP Protocol (stdio or streamable HTTP)
         |
         v
     agent-memory-store

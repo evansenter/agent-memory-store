@@ -1,16 +1,14 @@
 """HTTP MCP server wrapper for agent-memory-store."""
 
-import json
 import os
 
-from mcp.server.sse import SseServerTransport
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .server import server, storage
+from .server import mcp, storage
 
 
 class TailscaleAuthMiddleware:
@@ -45,38 +43,6 @@ class TailscaleAuthMiddleware:
         await self.app(scope, receive, send)
 
 
-# SSE transport for MCP
-sse = SseServerTransport("/mcp/")
-
-
-async def handle_sse(request: Request) -> Response:
-    """Handle SSE connections for MCP."""
-    async with sse.connect_sse(request.scope, request.receive, request._send) as streams:
-        await server.run(streams[0], streams[1], server.create_initialization_options())
-    return Response()
-
-
-async def handle_mcp_post(request: Request) -> Response:
-    """Handle POST requests for MCP (stateless HTTP transport)."""
-    body = await request.body()
-
-    # Parse JSON-RPC request
-    try:
-        rpc_request = json.loads(body)
-    except json.JSONDecodeError:
-        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
-
-    # Handle via server
-    # For now, return method not supported - full implementation would route to server
-    return JSONResponse(
-        {
-            "jsonrpc": "2.0",
-            "id": rpc_request.get("id"),
-            "error": {"code": -32601, "message": "Use SSE transport at /mcp/"},
-        }
-    )
-
-
 async def health(request: Request) -> JSONResponse:
     """Health check endpoint."""
     count = len(storage.list_memories(limit=1000))
@@ -95,14 +61,19 @@ def _is_auth_disabled() -> bool:
     return val in ("1", "true", "yes")
 
 
-# Build app
-routes = [
-    Route("/health", health, methods=["GET"]),
-    Route("/mcp", handle_mcp_post, methods=["POST"]),
-    Route("/mcp/", handle_sse, methods=["GET"]),
-]
+# Get FastMCP's HTTP app (includes /mcp route)
+fastmcp_app = mcp.http_app()
 
-app = Starlette(
-    routes=routes,
-    middleware=[] if _is_auth_disabled() else [Middleware(TailscaleAuthMiddleware)],
-)
+# Add health endpoint to FastMCP's routes
+fastmcp_app.routes.insert(0, Route("/health", health, methods=["GET"]))
+
+# Apply auth middleware if needed
+if _is_auth_disabled():
+    app = fastmcp_app
+else:
+    # Wrap with auth middleware
+    app = Starlette(
+        routes=fastmcp_app.routes,
+        middleware=[Middleware(TailscaleAuthMiddleware)],
+        lifespan=fastmcp_app.router.lifespan_context,
+    )

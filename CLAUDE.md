@@ -59,8 +59,8 @@ pytest tests/ -k "semantic" -v                          # Pattern match
 ```
 src/agent_memory_store/
 ├── storage.py      # Core: MemoryStorage class, SQLite + FTS5 + sqlite-vec
-├── server.py       # MCP server (stdio transport) - tool definitions
-├── http_server.py  # HTTP wrapper (SSE transport) for remote access
+├── server.py       # FastMCP server - tool definitions, stdio transport
+├── http_server.py  # HTTP app (streamable HTTP at /mcp) for remote access
 ├── embeddings.py   # Lazy-loaded sentence-transformers (optional)
 ├── cli.py          # CLI interface (memory command)
 └── guide.md        # Usage guide exposed as MCP resource
@@ -70,7 +70,7 @@ src/agent_memory_store/
 
 **Transport modes:**
 - stdio: Direct MCP protocol via server.py (local Claude Code)
-- HTTP/SSE: http_server.py wraps server.py for Tailscale access
+- Streamable HTTP: http_server.py wraps server.py for Tailscale access
 
 **Storage layers:**
 - `memories` table: Core key-value storage with metadata
