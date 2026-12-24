@@ -1,6 +1,7 @@
 """Integration tests for MCP server tools."""
 
 import os
+import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -406,3 +407,39 @@ class TestIntegrationScenarios:
         for mem in result["memories"]:
             assert "python" in mem["value"].lower()
             assert mem["namespace"] == "tutorials"
+
+
+@pytest.mark.parametrize(
+    ("tool", "param", "expected"),
+    [
+        ("memory_recall", "mode", {"fts", "semantic"}),
+        (
+            "memory_query",
+            "order_by",
+            {"created_at", "updated_at", "importance", "access_count", "key"},
+        ),
+        ("memory_aggregate", "group_by", {"namespace", "tag", "importance", "date"}),
+    ],
+)
+async def test_tool_schemas_list_allowed_values(server_module, tool, param, expected):
+    """Models see the valid options, and FastMCP rejects anything else."""
+    tools = await server_module.mcp.get_tools()
+    assert set(tools[tool].parameters["properties"][param]["enum"]) == expected
+
+
+def test_list_since_zero_days_filters(server_module):
+    server_module.memory_store(key="old", value="v")
+    assert server_module.memory_list(since_days=0)["count"] == 0
+
+
+async def test_runs_over_stdio(temp_db_path):
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
+
+    transport = StdioTransport(
+        command=sys.executable,
+        args=["-m", "agent_memory_store.server"],
+        env={**os.environ, "MEMORY_STORE_DB": temp_db_path},
+    )
+    async with Client(transport) as client:
+        assert "memory_store" in {tool.name for tool in await client.list_tools()}

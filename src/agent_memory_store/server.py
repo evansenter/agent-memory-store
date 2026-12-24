@@ -3,6 +3,7 @@
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from fastmcp import FastMCP
 
@@ -68,7 +69,7 @@ def memory_store(
 def memory_recall(
     key: str | None = None,
     query: str | None = None,
-    mode: str = "fts",
+    mode: Literal["fts", "semantic"] = "fts",
     namespace: str | None = None,
     tags: list[str] | None = None,
     limit: int = 10,
@@ -176,7 +177,7 @@ def memory_list(
         limit: Maximum results
     """
     since = None
-    if since_days:
+    if since_days is not None:
         since = datetime.now(UTC) - timedelta(days=since_days)
 
     memories = storage.list_memories(
@@ -216,7 +217,9 @@ def memory_query(
     updated_after: str | None = None,
     min_access_count: int | None = None,
     never_accessed: bool = False,
-    order_by: str = "updated_at",
+    order_by: Literal[
+        "updated_at", "created_at", "importance", "access_count", "key"
+    ] = "updated_at",
     order_desc: bool = True,
     limit: int = 50,
     offset: int = 0,
@@ -366,7 +369,7 @@ def memory_search_weighted(
 
 @mcp.tool()
 def memory_aggregate(
-    group_by: str = "namespace",
+    group_by: Literal["namespace", "tag", "importance", "date"] = "namespace",
     namespace: str | None = None,
     min_importance: int | None = None,
 ) -> dict:
@@ -387,3 +390,12 @@ def memory_aggregate(
 
     result = storage.aggregate(group_by=group_by, filters=filters)
     return {"success": True, **result}
+
+
+def main() -> None:
+    """Run the MCP server over stdio."""
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

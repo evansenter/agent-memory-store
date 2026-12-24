@@ -4,6 +4,7 @@ import os
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -61,19 +62,24 @@ def _is_auth_disabled() -> bool:
     return val in ("1", "true", "yes")
 
 
-# Get FastMCP's HTTP app (includes /mcp route)
-fastmcp_app = mcp.http_app()
+# Loopback clients skip auth, so check Host too: otherwise a web page could point its
+# own domain at 127.0.0.1 (DNS rebinding) and call the tools from the user's browser.
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,*.ts.net").split(",")
+    if h.strip()
+]
 
-# Add health endpoint to FastMCP's routes
-fastmcp_app.routes.insert(0, Route("/health", health, methods=["GET"]))
+# Stateless: the tools keep no session state, so restarts don't break open clients
+# and abandoned sessions don't pile up.
+fastmcp_app = mcp.http_app(stateless_http=True)
 
-# Apply auth middleware if needed
-if _is_auth_disabled():
-    app = fastmcp_app
-else:
-    # Wrap with auth middleware
-    app = Starlette(
-        routes=fastmcp_app.routes,
-        middleware=[Middleware(TailscaleAuthMiddleware)],
-        lifespan=fastmcp_app.router.lifespan_context,
-    )
+middleware = [Middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)]
+if not _is_auth_disabled():
+    middleware.append(Middleware(TailscaleAuthMiddleware))
+
+app = Starlette(
+    routes=[Route("/health", health, methods=["GET"]), *fastmcp_app.routes],
+    middleware=middleware,
+    lifespan=fastmcp_app.router.lifespan_context,
+)

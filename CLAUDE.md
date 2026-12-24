@@ -152,6 +152,9 @@ MEMORY_STORE_DB=/path/to/db.sqlite memory explore
 
 # Disable Tailscale auth (for local dev)
 AUTH_DISABLED=1 uvicorn agent_memory_store.http_server:app
+
+# Host names the server answers to (default shown; blocks DNS rebinding)
+ALLOWED_HOSTS="localhost,127.0.0.1,*.ts.net" uvicorn agent_memory_store.http_server:app
 ```
 
 ## Testing Notes
